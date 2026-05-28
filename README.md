@@ -1,4 +1,4 @@
-﻿# 🍽️ CampusBites — Campus Food Ordering App
+﻿# 🍽️ CampusBites - Campus Food Ordering App
 
 A full-stack food ordering web application built for campus environments. Students can browse outlets, add items to their cart, place orders, and track them in real time. Admins manage menus and orders through a dedicated dashboard, while a superadmin oversees the entire platform.
 
