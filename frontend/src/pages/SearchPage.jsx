@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { getAllOutlets, searchMenuItems } from '../api/services';
+import { useAuth } from '../context/AuthContext';
 
-const RECENT_KEY = 'cb_recent_searches';
+const RECENT_KEY_BASE = 'cb_recent_searches';
 const TRENDING = ['#BurgerWeek', '#LatteArt', '#MidnightSnacks', '#HealthyBowls', 'Lapinoz', 'Main Canteen'];
 
 function normalizeQuery(value) {
@@ -95,14 +96,24 @@ function OutletCard({ outlet, featured }) {
 
 export default function SearchPage() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [query, setQuery] = useState(searchParams.get('q') || '');
   const [outlets, setOutlets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [menuMatchOutletIds, setMenuMatchOutletIds] = useState([]);
+
+  // Scope recent searches to the logged-in user so different accounts on the
+  // same browser don't share (or overwrite) each other's search history.
+  const recentKey = `${RECENT_KEY_BASE}_${user?._id || user?.id || 'guest'}`;
   const [recentSearches, setRecentSearches] = useState(() => {
-    try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); } catch { return []; }
+    try { return JSON.parse(localStorage.getItem(recentKey) || '[]'); } catch { return []; }
   });
+
+  useEffect(() => {
+    try { setRecentSearches(JSON.parse(localStorage.getItem(recentKey) || '[]')); }
+    catch { setRecentSearches([]); }
+  }, [recentKey]);
 
   useEffect(() => {
     getAllOutlets()
@@ -146,7 +157,7 @@ export default function SearchPage() {
       setSearchParams({ q: trimmed });
       const updated = [trimmed, ...recentSearches.filter(s => s !== trimmed)].slice(0, 6);
       setRecentSearches(updated);
-      localStorage.setItem(RECENT_KEY, JSON.stringify(updated));
+      localStorage.setItem(recentKey, JSON.stringify(updated));
     } else {
       setSearchParams({});
     }
@@ -154,7 +165,7 @@ export default function SearchPage() {
 
   const clearRecent = () => {
     setRecentSearches([]);
-    localStorage.removeItem(RECENT_KEY);
+    localStorage.removeItem(recentKey);
   };
 
   const keywords = [normalizedQuery, altQuery].filter(Boolean);

@@ -226,7 +226,7 @@ function MenuTab({ outletId }) {
 
 /* ─── Main Component ─── */
 export default function AdminDashboard() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [tab, setTab] = useState('overview');
   const [orders, setOrders] = useState([]);
@@ -271,9 +271,9 @@ export default function AdminDashboard() {
   const initials = user?.name?.split(' ').map(n=>n[0]).join('').toUpperCase().slice(0,2) || 'A';
 
   return (
-    <div className="bg-background min-h-screen flex overflow-hidden">
+    <div className="bg-background min-h-screen flex">
       {/* Sidebar */}
-      <aside className="hidden md:flex flex-col h-screen w-64 border-r border-outline-variant/10 bg-surface shadow-xl z-40 fixed top-0 left-0">
+      <aside className="hidden md:flex flex-col h-screen w-64 border-r border-outline-variant/10 bg-surface shadow-xl z-40 fixed top-0 left-0 overflow-y-auto">
         <div className="flex flex-col h-full py-6">
           <div className="px-6 mb-8">
             <span className="font-extrabold text-xl text-primary tracking-tight">CampusBites</span>
@@ -294,7 +294,12 @@ export default function AdminDashboard() {
               </button>
             ))}
           </nav>
-          <div className="px-6">
+          <div className="px-6 pt-4 border-t border-outline-variant/10">
+            <button onClick={() => { logout(); navigate('/'); }} className="flex items-center gap-2 text-secondary hover:text-error transition-colors text-sm font-bold">
+              <span className="material-symbols-outlined text-lg">logout</span> Logout
+            </button>
+          </div>
+          <div className="px-6 pt-3">
             <p className="text-xs text-secondary">CampusBites Admin v1.0</p>
           </div>
         </div>
@@ -310,6 +315,9 @@ export default function AdminDashboard() {
           <div className="flex items-center gap-3">
             <button onClick={() => navigate('/notifications')} className="p-2 rounded-full hover:bg-primary/10 transition-colors">
               <span className="material-symbols-outlined text-primary">notifications</span>
+            </button>
+            <button onClick={() => { logout(); navigate('/'); }} className="p-2 rounded-full hover:bg-error/10 transition-colors md:hidden">
+              <span className="material-symbols-outlined text-error">logout</span>
             </button>
             <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary text-xs md:hidden">{initials}</div>
           </div>

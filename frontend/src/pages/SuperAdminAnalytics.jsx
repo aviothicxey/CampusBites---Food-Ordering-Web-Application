@@ -1,7 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { getAllOutlets, adminGetOrdersCount, adminGetRevenue, adminToggleOutletSuspension } from '../api/services';
+import {
+  getAllOutlets, adminGetOrdersCount, adminGetRevenue, adminToggleOutletSuspension,
+  adminGetAllUsers, adminUpdateUserRole, adminToggleUserBlock,
+} from '../api/services';
 import toast from 'react-hot-toast';
 
 const SA_NAV = [
@@ -38,6 +41,11 @@ export default function SuperAdminAnalytics() {
   const [loading, setLoading] = useState(true);
   const [toggling, setToggling] = useState(null);
 
+  const [users, setUsers] = useState([]);
+  const [usersLoading, setUsersLoading] = useState(false);
+  const [usersLoaded, setUsersLoaded] = useState(false);
+  const [userActionId, setUserActionId] = useState(null);
+
   useEffect(() => {
     const init = async () => {
       setLoading(true);
@@ -53,6 +61,37 @@ export default function SuperAdminAnalytics() {
     };
     init();
   }, []);
+
+  // Users tab: the backend endpoints already exist, they just weren't wired
+  // up to the UI before. Load lazily the first time the tab is opened.
+  useEffect(() => {
+    if (tab !== 'users' || usersLoaded) return;
+    setUsersLoading(true);
+    adminGetAllUsers()
+      .then(r => setUsers(r.data.data || r.data.users || r.data || []))
+      .catch(() => toast.error('Failed to load users'))
+      .finally(() => { setUsersLoading(false); setUsersLoaded(true); });
+  }, [tab, usersLoaded]);
+
+  const handleRoleChange = async (id, role) => {
+    setUserActionId(id);
+    try {
+      await adminUpdateUserRole(id, { role });
+      setUsers(prev => prev.map(u => u._id === id ? { ...u, role } : u));
+      toast.success('Role updated');
+    } catch { toast.error('Failed to update role'); }
+    finally { setUserActionId(null); }
+  };
+
+  const handleUserBlock = async (id, blocked) => {
+    setUserActionId(id);
+    try {
+      await adminToggleUserBlock(id, { blocked: !blocked });
+      setUsers(prev => prev.map(u => u._id === id ? { ...u, blocked: !blocked } : u));
+      toast.success(blocked ? 'User unblocked' : 'User blocked');
+    } catch { toast.error('Failed to update user'); }
+    finally { setUserActionId(null); }
+  };
 
   const handleToggle = async (id, suspended) => {
     setToggling(id);
@@ -74,9 +113,9 @@ export default function SuperAdminAnalytics() {
   const maxRev = Math.max(...mockRevenue);
 
   return (
-    <div className="bg-background min-h-screen flex overflow-hidden">
+    <div className="bg-background min-h-screen flex">
       {/* Sidebar */}
-      <aside className="fixed left-0 top-0 h-full w-64 rounded-r-xl bg-surface border-r border-outline-variant/10 shadow-xl z-50 hidden md:flex flex-col py-6">
+      <aside className="fixed left-0 top-0 h-full w-64 rounded-r-xl bg-surface border-r border-outline-variant/10 shadow-xl z-50 hidden md:flex flex-col py-6 overflow-y-auto">
         <div className="px-6 mb-8">
           <span className="font-extrabold text-xl text-primary tracking-tight">CampusBites</span>
           <div className="mt-4 flex items-center gap-3">
@@ -114,6 +153,9 @@ export default function SuperAdminAnalytics() {
             </button>
             <button className="p-2 rounded-full hover:bg-primary/10 transition-colors">
               <span className="material-symbols-outlined text-primary">notifications</span>
+            </button>
+            <button onClick={() => { logout(); navigate('/'); }} className="p-2 rounded-full hover:bg-error/10 transition-colors md:hidden">
+              <span className="material-symbols-outlined text-error">logout</span>
             </button>
           </div>
         </header>
@@ -244,12 +286,92 @@ export default function SuperAdminAnalytics() {
             </>
           )}
 
-          {/* OTHER TABS */}
-          {(tab === 'users' || tab === 'settings') && (
-            <div className="text-center py-20">
-              <span className="material-symbols-outlined text-5xl text-primary/20 block mb-3">{tab === 'users' ? 'group' : 'settings'}</span>
-              <p className="font-bold text-on-surface">{tab === 'users' ? 'User Management' : 'Settings'}</p>
-              <p className="text-secondary text-sm mt-1">Coming soon</p>
+          {/* USERS TAB */}
+          {tab === 'users' && (
+            <>
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="font-bold text-2xl text-on-surface">Users</h2>
+                  <p className="text-secondary text-sm">{users.length} registered</p>
+                </div>
+                <button onClick={() => setUsersLoaded(false)} className="p-2 rounded-full hover:bg-surface-container-high transition-colors">
+                  <span className="material-symbols-outlined text-secondary">refresh</span>
+                </button>
+              </div>
+
+              {usersLoading ? (
+                <div className="space-y-3">{[...Array(5)].map((_, i) => <div key={i} className="h-16 shimmer rounded-2xl" />)}</div>
+              ) : users.length === 0 ? (
+                <div className="text-center py-16">
+                  <span className="material-symbols-outlined text-5xl text-primary/20 block mb-3">group</span>
+                  <p className="font-bold text-on-surface">No users found</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {users.map(u => (
+                    <div key={u._id} className={`bg-white rounded-2xl p-4 border border-outline-variant/10 shadow-sm flex flex-wrap items-center gap-4 ${u.blocked ? 'opacity-60' : ''}`}>
+                      <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary text-xs flex-shrink-0">
+                        {(u.name || '?').split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)}
+                      </div>
+                      <div className="flex-1 min-w-[140px]">
+                        <p className="font-bold text-sm text-on-surface">{u.name || 'Unnamed'}</p>
+                        <p className="text-secondary text-xs">{u.email}</p>
+                      </div>
+                      <select
+                        value={u.role || 'student'}
+                        disabled={userActionId === u._id}
+                        onChange={e => handleRoleChange(u._id, e.target.value)}
+                        className="px-3 py-2 rounded-xl border border-outline-variant/40 text-xs font-bold bg-surface-container-low"
+                      >
+                        <option value="student">Student</option>
+                        <option value="admin">Admin</option>
+                        <option value="superadmin">Super Admin</option>
+                      </select>
+                      <button
+                        onClick={() => handleUserBlock(u._id, u.blocked)}
+                        disabled={userActionId === u._id}
+                        className={`px-3 py-2 rounded-xl font-bold text-xs transition-all disabled:opacity-60 flex items-center gap-1 ${u.blocked ? 'bg-green-500 text-white hover:bg-green-600' : 'bg-error/10 text-error hover:bg-error/20'}`}
+                      >
+                        {userActionId === u._id ? <div className="w-3 h-3 border-2 border-current border-t-transparent rounded-full animate-spin" /> : null}
+                        {u.blocked ? 'Unblock' : 'Block'}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+
+          {/* SETTINGS TAB */}
+          {tab === 'settings' && (
+            <div className="max-w-xl space-y-5">
+              <div>
+                <h2 className="font-bold text-2xl text-on-surface">Settings</h2>
+                <p className="text-secondary text-sm">Your Super Admin account</p>
+              </div>
+
+              <div className="glass-card p-6 rounded-2xl border border-white/40 space-y-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 rounded-full bg-primary-container flex items-center justify-center font-bold text-on-primary-container text-sm">{initials}</div>
+                  <div>
+                    <p className="font-bold text-sm text-on-surface">{user?.name || 'Super Admin'}</p>
+                    <p className="text-secondary text-xs">{user?.email}</p>
+                  </div>
+                </div>
+                <div className="pt-2 border-t border-outline-variant/10 flex items-center justify-between">
+                  <div>
+                    <p className="font-bold text-sm text-on-surface">Role</p>
+                    <p className="text-secondary text-xs">Full platform access</p>
+                  </div>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-primary/10 text-primary uppercase">Super Admin</span>
+                </div>
+              </div>
+
+              <div className="glass-card p-6 rounded-2xl border border-white/40">
+                <button onClick={() => { logout(); navigate('/'); }} className="flex items-center gap-2 text-error font-bold text-sm hover:underline">
+                  <span className="material-symbols-outlined text-lg">logout</span> Log out of this account
+                </button>
+              </div>
             </div>
           )}
         </div>
